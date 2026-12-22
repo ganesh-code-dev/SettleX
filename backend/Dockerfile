@@ -13,8 +13,9 @@ RUN mvn -B -q -DskipTests package
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:17-jre-alpine
-RUN apk add --no-cache curl \
-    && addgroup -S settlex \
+# No package install: busybox wget (already in Alpine) drives the health check,
+# so the image never needs network access to an apk mirror at build time.
+RUN addgroup -S settlex \
     && adduser -S -G settlex settlex
 
 WORKDIR /app
@@ -23,6 +24,6 @@ USER settlex
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=5 \
-    CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
 
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

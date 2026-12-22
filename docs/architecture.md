@@ -263,14 +263,16 @@ aggregations; `useChartTheme()` supplies grid/axis/tooltip colours for light and
 |---|---|---|---|---|
 | `postgres` | `postgres:16-alpine`, named volume `postgres-data` | 5432 (optional host access) | `pg_isready` | – |
 | `redis` | `redis:7-alpine`, AOF, password from `.env`, volume `redis-data` | 6379 | `redis-cli ping` | – |
-| `backend` | built from `backend/Dockerfile` (Maven build → Temurin 17 JRE Alpine, non-root user) | 8080 | `curl /actuator/health` | postgres + redis healthy |
+| `backend` | built from `backend/Dockerfile` (Maven build → Temurin 17 JRE Alpine, non-root user) | 8080 | `wget /actuator/health` (busybox) | postgres + redis healthy |
 | `frontend` | built from `frontend/Dockerfile` (Node 20 build → nginx 1.27) | 8081 → 80 | HTTP probe on `/` | backend healthy |
 
 - `backend` runs Flyway migrations at startup (schema versioning is automatic).
 - `frontend` is a pure static server: nginx serves hashed assets with long cache headers and
   falls back to `index.html` for SPA routes.
-- **Note:** the compose stack was written but not started in this environment (Docker daemon
-  unavailable); see `README.md` for verification status.
+- **Note:** the compose stack was verified end to end with Docker Desktop 29.9.3 / Compose
+  v5.7.1 (results in `README.md` §8). The backend runtime image installs no packages; its
+  health check uses the busybox `wget` that is already in Alpine, so the build needs no apk
+  mirror.
 
 ## 7. CI
 

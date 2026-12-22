@@ -130,8 +130,10 @@ SettleX/
 
 ## 4. Running with Docker Compose
 
-> Requires Docker with the Compose plugin. The stack was authored and reviewed but **could not
-> be started in the original environment** because the Docker daemon was unavailable (see §8).
+> Requires Docker with the Compose plugin. **Verified** with Docker Desktop 29.9.3 / Docker
+> Compose v5.7.1 on Windows 11 (see §8). Host ports 5432, 6379, 8080 and 8081 must be free, so
+> stop any local backend and PostgreSQL first. The backend image installs no packages; its
+> health check uses the busybox `wget` that already ships with Alpine.
 
 ```bash
 cd SettleX
@@ -299,7 +301,7 @@ Frontend tests: `src/lib/format.test.ts`, `src/lib/expenseForm.test.ts`,
 
 ## 8. Verification status (honest)
 
-**Verified on Windows 11 (JDK 17.0.20, Node 22.14, Maven wrapper 3.9.16, real PostgreSQL 16.2, no Docker daemon):**
+**Verified on Windows 11 (JDK 17.0.20, Node 22.14, Maven wrapper 3.9.16, PostgreSQL 16.2 locally; Docker Desktop 29.9.3 / Docker Compose v5.7.1 with PostgreSQL 16.16 and Redis 7 in containers):**
 
 | Check | Result |
 |---|---|
@@ -313,6 +315,10 @@ Frontend tests: `src/lib/format.test.ts`, `src/lib/expenseForm.test.ts`,
 | Frontend `npm run build` (`tsc --noEmit && vite build`) | **SUCCESS** — bundle built (Vite warns the single JS chunk is ~752 kB minified / ~206 kB gzip) |
 | Frontend `npm test` (`vitest run`) | **37 tests passed in 6 files** |
 | `docker compose config -q` (with placeholder env vars) | **SUCCESS** — compose file and `.env` interpolation are valid |
+| `docker compose up -d --build` (with a local `.env`) | **All 4 containers healthy** — `settlex-postgres`, `settlex-redis`, `settlex-backend`, `settlex-frontend`; backend ran with `CACHE_REDIS_ENABLED=true`, Flyway applied `V1__init.sql` to PostgreSQL 16.16, `GET /actuator/health` → `200 {"status":"UP",...}`, 0 `ERROR` lines in backend logs; frontend image built from Node 20 + nginx 1.27 |
+| End-to-end API flow against the compose stack | **45/45 checks passed** on a fresh PostgreSQL volume with Redis enabled |
+| Redis 7 path (`CACHE_REDIS_ENABLED=true`) | `/actuator/health` → `503 DOWN` with the `settlex-redis` container stopped, `200 UP` after it started again; after the API flow Redis held `settlex:jwt:blacklist:<jti>` (revoked token from logout) and `groupBalances::1` (cached balances); both keys survived a Redis restart (AOF volume `redis-data`) |
+| Compose frontend at `http://localhost:8081` | nginx served `/` and `/login` (SPA fallback) with `200`; the built bundle contains `http://localhost:8080`; in a separate incognito tab, login on port 8081 opened the dashboard, and the groups, group overview, balances and settlements pages showed live data with every API call returning `200` |
 
 **Fixed during this verification:** with `CACHE_REDIS_ENABLED=false`, Spring Boot's Redis
 health indicator still ran, so `/actuator/health` returned `503 DOWN` although the in-memory
@@ -320,18 +326,30 @@ cache worked. `application.yml` now sets
 `management.health.redis.enabled: ${CACHE_REDIS_ENABLED:true}`, which is what the test profile
 already did. The backend test suite was re-run after the change: 133/133.
 
+**Fixed during Docker verification:** the first `docker compose up --build` failed in the
+backend runtime stage. `eclipse-temurin:17-jre-alpine` now ships Alpine 3.24, and
+`apk add --no-cache curl` failed after ~18 minutes on the slow network here
+(`...APKINDEX.tar.gz: v2 database format error`, then `unable to select packages`). The
+backend image now installs no packages: `backend/Dockerfile` and the compose backend health
+check use the busybox `wget` that already exists in the Alpine image (the frontend image
+already did). After this change the backend image built and its health check passed.
+
 **Not verified / not executed here:**
 
-- `docker compose build` / `docker compose up` and both Dockerfiles: the Docker daemon was not
-  running in this environment.
-- The Redis path (`CACHE_REDIS_ENABLED=true`): no Redis server was available. The live run used
-  the in-memory cache and local token blacklist.
 - The GitHub Actions workflow has not run on GitHub yet.
-- The expense, balances and settlement screens were verified through the API, not clicked
-  through in the browser. In this environment the browser click tool did not trigger the
-  forms, so the register and login forms were submitted with `form.requestSubmit()`. The
-  production build, the Vitest tests and those two pages working against the live API are
-  the UI evidence.
+- Redis was verified through Docker only; no native Redis server for Windows was installed.
+  A Redis outage is tested only up to `/actuator/health` turning `DOWN`; the backend then
+  keeps running, but the in-memory cache and token blacklist are used only when
+  `CACHE_REDIS_ENABLED=false`.
+- The compose stack was stopped with `docker compose down -v` after verification, and the
+  local PostgreSQL + backend run was started again, so `http://localhost:8081` is not running
+  now. The local `.env` used for the test stays in the project folder (it is git-ignored and
+  holds local test passwords only).
+- The browser click tool does not submit forms in this environment, so the register, login
+  and settlement confirmation forms were submitted with `form.requestSubmit()` (the plan
+  buttons themselves were clicked). The expense create/edit form, member removal, profile
+  save and group create form were not exercised in the browser; their endpoints are covered
+  by the API flow and the automated tests.
 
 ---
 
@@ -354,8 +372,9 @@ already did. The backend test suite was re-run after the change: 133/133.
 
 ## 10. Known limitations
 
-- The PostgreSQL 16.2 runtime path is verified (§8). Redis (`CACHE_REDIS_ENABLED=true`) and the
-  Docker Compose stack are still untested at runtime.
+- The PostgreSQL 16.2 runtime path, Redis (`CACHE_REDIS_ENABLED=true`) and the Docker Compose
+  stack are verified (§8). The local run uses `CACHE_REDIS_ENABLED=false`, so it needs no Redis;
+  Redis is used in the compose stack.
 - No refresh-token flow; the access token expires after `JWT_TTL_SECONDS`.
 - Exact settlement supports up to 16 non-zero balances; larger groups get a valid greedy plan
   that is not guaranteed minimal.

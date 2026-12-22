@@ -318,8 +318,9 @@ instance in this environment (see the verification section in `README.md`).
 
 ## 23. Known limitations and honest gaps
 
-1. **Not verified against real PostgreSQL/Redis or Docker in this environment.** Tests run on
-   H2 and the Docker daemon was not available (details in `README.md`).
+1. **Runtime coverage.** Unit and integration tests run on H2. PostgreSQL 16, Redis 7 and the
+   full Docker Compose stack were verified separately in a live run (details and limits in
+   `README.md` §8). The GitHub Actions workflow has not run on GitHub yet.
 2. No refresh-token flow; access tokens expire after `JWT_TTL_SECONDS` and the user logs in again.
 3. Exact settlement is limited to 16 non-zero balances; larger groups use greedy.
 4. No partial settlement confirmation, no external payment provider integration, and
