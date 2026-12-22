@@ -1,0 +1,45 @@
+# Test profile: in-memory H2 running in PostgreSQL compatibility mode so the
+# Flyway migrations and JPA queries are exercised without external services.
+spring:
+  datasource:
+    url: jdbc:h2:mem:settlex-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;NON_KEYWORDS=GROUPS,VALUE,KEY,USER;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+    hikari:
+      maximum-pool-size: 12
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: true
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+settlex:
+  jwt:
+    secret: settlex-test-secret-key-that-is-long-enough-for-hs256-0123456789abcdef
+    access-token-ttl-seconds: 3600
+    issuer: settlex
+  cache:
+    redis-enabled: false
+  settlement:
+    exact-max-members: 16
+  idempotency:
+    ttl-hours: 24
+  cors:
+    allowed-origins: http://localhost:5173
+
+# No Redis server runs during tests; the cache and token blacklist use the in-memory fallback.
+management:
+  health:
+    redis:
+      enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.settlex: INFO
